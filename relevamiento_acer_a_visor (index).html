@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Relevamiento Acería — Visor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+  #map { height: 100%; width: 100%; }
+
+  /* Asegura que los popups abiertos queden sobre los paneles flotantes */
+  .leaflet-popup-pane { z-index: 1200 !important; }
+
+  /* ---- TÍTULO ---- */
+  #titulo {
+    position: absolute; top: 10px; left: 50px; z-index: 900;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,0.96);
+    padding: 8px 14px; border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.22);
+    border-left: 5px solid #e53935;
+    max-width: calc(100vw - 290px);
+  }
+  #logo {
+    height: 40px;
+    width: auto;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  #titulo h1 { margin: 0; font-size: 17px; color: #263238; letter-spacing: 0.2px; }
+  #titulo p  { margin: 2px 0 0; font-size: 11.5px; color: #546e7a; }
+  #actualizado { margin: 2px 0 0; font-size: 10.5px; color: #78909c; }
+
+  /* ---- LEYENDA / FILTROS ---- */
+  #leyenda {
+    position: absolute; top: 10px; right: 10px; z-index: 900;
+    background: rgba(255,255,255,0.96);
+    padding: 10px 12px; border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.22);
+    font-size: 12.5px;
+    min-width: 220px;
+  }
+  #leyenda .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 6px;
+  }
+  #btn-centrar {
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+    border-radius: 6px; padding: 3px 8px; font-size: 11px;
+    font-weight: 600; cursor: pointer;
+  }
+  #btn-centrar:hover { background: #dbeafe; }
+  #leyenda label {
+    display: flex; align-items: center; gap: 6px;
+    margin: 4px 0; cursor: pointer; user-select: none;
+  }
+  #leyenda .dot {
+    display: inline-block; width: 10px; height: 10px;
+    border-radius: 50%; flex-shrink: 0;
+  }
+  #leyenda .count {
+    margin-left: auto; color: #64748b; font-size: 11px; font-weight: 600;
+  }
+
+  /* ---- POPUP ---- */
+  .popup-foto { width: 270px; }
+  .popup-foto .cabecera {
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 6px; flex-wrap: wrap;
+  }
+  .popup-foto .fecha {
+    background: #263238; color: #fff; font-weight: 600;
+    font-size: 11.5px; padding: 2px 8px; border-radius: 10px;
+  }
+  .popup-foto .tarea {
+    font-size: 11px; padding: 2px 8px; border-radius: 10px;
+    font-weight: 600;
+  }
+  .popup-foto img {
+    width: 100%; max-height: 210px; object-fit: cover;
+    border-radius: 6px; display: block;
+    background: #eee; cursor: zoom-in;
+  }
+  .popup-foto .zoom-hint {
+    font-size: 10.5px; color: #64748b; text-align: right; margin-top: 3px;
+  }
+  .popup-foto .obs {
+    background: #fff8e1; border-left: 3px solid #ffb300;
+    padding: 6px 8px; border-radius: 4px; margin: 6px 0 0;
+    font-size: 12.5px; line-height: 1.4;
+  }
+  .popup-foto .obs b { color: #8d6e00; }
+
+  /* ---- LIGHTBOX (FOTO AMPLIADA) ---- */
+  #lightbox {
+    display: none; position: fixed; inset: 0; z-index: 2000;
+    background: rgba(15, 23, 42, 0.88);
+    align-items: center; justify-content: center; padding: 16px;
+  }
+  #lightbox.abierto { display: flex; }
+  #lightbox img {
+    max-width: 95vw; max-height: 90vh; border-radius: 8px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+  }
+  #lightbox-cerrar {
+    position: absolute; top: 14px; right: 18px;
+    background: #ffffff; color: #0f172a; border: none;
+    width: 34px; height: 34px; border-radius: 50%;
+    font-size: 20px; font-weight: 700; cursor: pointer;
+    line-height: 1;
+  }
+
+  /* ---- RESPONSIVE MÓVIL ---- */
+  @media (max-width: 640px) {
+    #titulo {
+      left: 50px; right: 10px; max-width: none; padding: 6px 10px;
+    }
+    #titulo h1 { font-size: 14px; }
+    #titulo p { font-size: 10px; }
+    #logo { height: 30px; }
+    #leyenda {
+      top: auto; bottom: 18px; right: 10px; left: 10px;
+      min-width: 0; font-size: 12px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="titulo">
+  <img src="logo.png" alt="Logo Vecinal Acería de Rincón" id="logo" onerror="this.style.display='none'">
+  <div>
+    <h1>Relevamiento Acería</h1>
+    <p>Monitoreo de terraplenes, desagües, basurales y anegamientos</p>
+    <p id="actualizado"></p>
+  </div>
+</div>
+
+<div id="leyenda">
+  <div class="panel-head">
+    <b>Filtrar por tarea</b>
+    <button type="button" id="btn-centrar">Centrar</button>
+  </div>
+  <div id="filtros"></div>
+</div>
+
+<div id="lightbox" onclick="cerrarLightbox(event)">
+  <button type="button" id="lightbox-cerrar" aria-label="Cerrar">&times;</button>
+  <img id="lightbox-img" src="" alt="Foto ampliada">
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="data.js"></script>
+<script>
+// Pegá acá la URL /exec de tu Google Apps Script para sumar automáticamente los reportes nuevos de cargar.html
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzChVv-02VlCac_kSDuA6w3p5srEZunUyQuRwXbouCGpWg6wh1j1rGOunb1BgrKVRFaVQ/exec";
+
+const COLORES = {
+  relevamiento_terraplen:        "#e53935",
+  control_de_desag_es_y_canales: "#1e88e5",
+  monitoreo_basurales:           "#43a047",
+  anegamiento_por_lluvia:        "#8e24aa",
+};
+const ETIQUETAS = {
+  relevamiento_terraplen:        "Relevamiento terraplén",
+  control_de_desag_es_y_canales: "Control de desagües y canales",
+  monitoreo_basurales:           "Monitoreo basurales",
+  anegamiento_por_lluvia:        "Anegamiento por lluvia",
+};
+const SIN_TAREA = "#757575";
+
+const map = L.map("map", { zoomControl: true }).setView([-31.616, -60.574], 15);
+
+// Capas base confiables (Mapa callejero + Satelital)
+const capaCalles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+const capaSatelite = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  {
+    maxZoom: 19,
+    attribution: "Tiles &copy; Esri"
+  }
+);
+
+L.control.layers(
+  { "Mapa": capaCalles, "Satélite": capaSatelite },
+  null,
+  { position: "bottomleft" }
+).addTo(map);
+
+const clusterGroup = L.markerClusterGroup({
+  showCoverageOnHover: false,
+  maxClusterRadius: 28,
+  spiderfyOnMaxZoom: true
+}).addTo(map);
+
+const marcadoresPorTarea = {};
+const conteoPorTarea = {};
+const tareasActivas = new Set(Object.keys(ETIQUETAS));
+const todosLosPuntos = [];
+
+function etiquetaDe(t) {
+  return ETIQUETAS[t] || t.replace(/_/g, " ");
+}
+
+function escaparHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function abrirLightbox(src) {
+  document.getElementById("lightbox-img").src = src;
+  document.getElementById("lightbox").classList.add("abierto");
+}
+
+function cerrarLightbox(e) {
+  if (!e || e.target.id === "lightbox" || e.target.id === "lightbox-cerrar") {
+    document.getElementById("lightbox").classList.remove("abierto");
+  }
+}
+
+function agregarMarcador(d) {
+  if (d.lat == null || d.lon == null) return;
+  const latNum = Number(d.lat);
+  const lonNum = Number(d.lon);
+  if (Number.isNaN(latNum) || Number.isNaN(lonNum)) return;
+
+  const t = d.tarea || "(sin tarea)";
+  const color = COLORES[t] || SIN_TAREA;
+  const nombreTarea = etiquetaDe(t);
+
+  const m = L.circleMarker([latNum, lonNum], {
+    radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1
+  });
+
+  const imgHtml = d.foto
+    ? `<img src="${escaparHtml(d.foto)}" alt="Foto del relevamiento"
+            onclick="abrirLightbox(this.src)"
+            onerror="this.onerror=null;this.outerHTML='<div style=\\'height:90px;display:flex;align-items:center;justify-content:center;background:#eee;border-radius:6px;font-size:12px;color:#666\\'>Foto no encontrada</div>';">
+       <div class="zoom-hint">Tocá la foto para ampliar</div>`
+    : `<div style="height:60px;display:flex;align-items:center;justify-content:center;background:#eee;border-radius:6px;font-size:12px;color:#666">Sin foto</div>`;
+
+  const fechaTxt = escaparHtml(d.dia_mes || "—");
+  const obsTxt = d.observaciones && d.observaciones.trim()
+    ? escaparHtml(d.observaciones)
+    : null;
+
+  m.bindPopup(`
+    <div class="popup-foto">
+      <div class="cabecera">
+        <span class="fecha">${fechaTxt}</span>
+        <span class="tarea" style="background:${color}1f;color:${color}">${escaparHtml(nombreTarea)}</span>
+      </div>
+      ${imgHtml}
+      ${obsTxt ? `<div class="obs"><b>Observaciones:</b> ${obsTxt}</div>` : ""}
+    </div>`, {
+    maxWidth: 300,
+    autoPanPaddingTopLeft: L.point(50, 95),
+    autoPanPaddingBottomRight: L.point(20, 20)
+  });
+
+  if (!marcadoresPorTarea[t]) marcadoresPorTarea[t] = [];
+  marcadoresPorTarea[t].push(m);
+  conteoPorTarea[t] = (conteoPorTarea[t] || 0) + 1;
+  todosLosPuntos.push([latNum, lonNum]);
+
+  if (tareasActivas.has(t) || !(t in ETIQUETAS)) {
+    clusterGroup.addLayer(m);
+  }
+}
+
+function renderizarFiltros() {
+  const cont = document.getElementById("filtros");
+  cont.innerHTML = "";
+  const tareasOrdenadas = [
+    ...Object.keys(ETIQUETAS),
+    ...Object.keys(conteoPorTarea).filter(t => !(t in ETIQUETAS))
+  ];
+
+  tareasOrdenadas.forEach(t => {
+    const total = conteoPorTarea[t] || 0;
+    const color = COLORES[t] || SIN_TAREA;
+    const id = "f_" + t.replace(/\W/g, "_");
+    const checked = tareasActivas.has(t) || !(t in ETIQUETAS);
+    if (checked) tareasActivas.add(t);
+
+    const lbl = document.createElement("label");
+    lbl.innerHTML = `
+      <input type="checkbox" id="${id}" ${checked ? "checked" : ""}>
+      <span class="dot" style="background:${color}"></span>
+      <span>${escaparHtml(etiquetaDe(t))}</span>
+      <span class="count">(${total})</span>`;
+    cont.appendChild(lbl);
+
+    lbl.querySelector("input").addEventListener("change", e => {
+      const lista = marcadoresPorTarea[t] || [];
+      if (e.target.checked) {
+        tareasActivas.add(t);
+        clusterGroup.addLayers(lista);
+      } else {
+        tareasActivas.delete(t);
+        clusterGroup.removeLayers(lista);
+      }
+    });
+  });
+
+  document.getElementById("actualizado").textContent =
+    `Actualizado: ${new Date().toLocaleDateString("es-AR")} · ${todosLosPuntos.length} registros`;
+}
+
+function centrarMapa() {
+  if (todosLosPuntos.length) {
+    map.fitBounds(L.latLngBounds(todosLosPuntos).pad(0.15));
+  }
+}
+document.getElementById("btn-centrar").addEventListener("click", centrarMapa);
+
+// 1. Cargar puntos históricos de data.js (con sus fotos locales en fotos/...)
+if (Array.isArray(window.DATA)) {
+  window.DATA.forEach(agregarMarcador);
+}
+renderizarFiltros();
+centrarMapa();
+
+// 2. Sumar puntos nuevos en vivo desde Google Sheets (si se configuró APPS_SCRIPT_URL)
+if (APPS_SCRIPT_URL) {
+  fetch(APPS_SCRIPT_URL)
+    .then(r => r.json())
+    .then(nuevos => {
+      if (Array.isArray(nuevos) && nuevos.length) {
+        nuevos.forEach(agregarMarcador);
+        renderizarFiltros();
+        centrarMapa();
+      }
+    })
+    .catch(() => console.log("No se pudieron cargar puntos nuevos desde Google Sheets"));
+}
+</script>
+</body>
+</html>
