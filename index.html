@@ -177,11 +177,13 @@ const SIN_TAREA = "#757575";
 const map = L.map("map", { zoomControl: true }).setView([-31.616, -60.574], 15);
 
 // Capas base confiables (Mapa callejero + Satelital)
-const capaCalles = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-  maxZoom: 19,
-  subdomains: "abcd",
-  attribution: "&copy; OpenStreetMap &copy; CARTO"
-}).addTo(map);
+const capaCalles = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+  {
+    maxZoom: 19,
+    attribution: "Tiles &copy; Esri"
+  }
+).addTo(map);
 
 const capaSatelite = L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
