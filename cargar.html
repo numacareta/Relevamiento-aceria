@@ -82,6 +82,25 @@
     margin-left: auto;
   }
 
+  /* Campos de texto */
+  input[type="text"], textarea {
+    width: 100%;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 15px;
+  }
+  textarea {
+    min-height: 76px;
+    resize: vertical;
+  }
+  .ayuda-campo {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 6px 0 0;
+  }
+
   /* Botones de tarea */
   .tareas-grid {
     display: grid;
@@ -170,18 +189,6 @@
     border: 1px solid var(--border);
   }
 
-  /* Observaciones */
-  textarea {
-    width: 100%;
-    min-height: 76px;
-    border: 1.5px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-family: inherit;
-    font-size: 15px;
-    resize: vertical;
-  }
-
   /* Botón principal */
   .btn-enviar {
     width: 100%;
@@ -231,10 +238,21 @@
     <p>Tocá el problema, sacá la foto y enviá el reporte.</p>
   </header>
 
-  <!-- PASO 1 -->
+  <!-- PASO 0: NOMBRE (SE RECUERDA AUTOMÁTICAMENTE) -->
   <section class="bloque">
     <div class="bloque-titulo">
       <span class="paso-num">1</span>
+      <span>Tu nombre</span>
+      <span class="obligatorio">Obligatorio</span>
+    </div>
+    <input type="text" id="autor" placeholder="Ej: Juan Pérez" autocomplete="name" />
+    <p class="ayuda-campo">Lo escribís una sola vez: tu celular lo recuerda para los próximos envíos.</p>
+  </section>
+
+  <!-- PASO 2 -->
+  <section class="bloque">
+    <div class="bloque-titulo">
+      <span class="paso-num">2</span>
       <span>¿Qué problema ves?</span>
       <span class="obligatorio">Obligatorio</span>
     </div>
@@ -266,10 +284,10 @@
     </div>
   </section>
 
-  <!-- PASO 2 -->
+  <!-- PASO 3 -->
   <section class="bloque">
     <div class="bloque-titulo">
-      <span class="paso-num">2</span>
+      <span class="paso-num">3</span>
       <span>Tu ubicación</span>
     </div>
     <div class="gps-estado" id="gps-estado">
@@ -279,10 +297,10 @@
     <div class="gps-coords" id="gps-coords"></div>
   </section>
 
-  <!-- PASO 3 -->
+  <!-- PASO 4 -->
   <section class="bloque">
     <div class="bloque-titulo">
-      <span class="paso-num">3</span>
+      <span class="paso-num">4</span>
       <span>Foto del lugar</span>
       <span class="obligatorio">Obligatorio</span>
     </div>
@@ -297,10 +315,10 @@
     <img id="foto-preview" alt="Vista previa de la foto" />
   </section>
 
-  <!-- PASO 4 -->
+  <!-- PASO 5 -->
   <section class="bloque">
     <div class="bloque-titulo">
-      <span class="paso-num">4</span>
+      <span class="paso-num">5</span>
       <span>Observación (opcional)</span>
     </div>
     <textarea id="obs" placeholder="Si querés, escribí una aclaración (ej: esquina, altura o detalle)..."></textarea>
@@ -311,10 +329,37 @@
 </div>
 
 <script>
-// OPCIONAL: Pegá acá la URL de tu Google Apps Script para guardar automático en Google Sheets + Drive.
-// Si queda vacío (""), el botón abre WhatsApp al número configurado con el mensaje ya armado.
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzChVv-02VlCac_kSDuA6w3p5srEZunUyQuRwXbouCGpWg6wh1j1rGOunb1BgrKVRFaVQ/exec";
 const WHATSAPP_NUMERO = "5493424446575";
+
+// ID oculto único por dispositivo (persistido en localStorage)
+function obtenerDeviceId() {
+  try {
+    let id = localStorage.getItem("aceria_device_id");
+    if (!id) {
+      const rand = (crypto && crypto.randomUUID)
+        ? crypto.randomUUID().slice(0, 8)
+        : Math.random().toString(36).slice(2, 10);
+      id = "dev_" + rand + "_" + Date.now().toString(36).slice(-4);
+      localStorage.setItem("aceria_device_id", id);
+    }
+    return id;
+  } catch (e) {
+    return "dev_sin_storage";
+  }
+}
+
+const deviceId = obtenerDeviceId();
+
+// Recordar el nombre automáticamente
+const inputAutor = document.getElementById("autor");
+try {
+  const autorGuardado = localStorage.getItem("aceria_autor");
+  if (autorGuardado) inputAutor.value = autorGuardado;
+  inputAutor.addEventListener("input", () => {
+    localStorage.setItem("aceria_autor", inputAutor.value.trim());
+  });
+} catch (e) {}
 
 let tareaSeleccionada = null;
 let tareaNombre = "";
@@ -401,20 +446,27 @@ document.getElementById("btn-enviar").addEventListener("click", async () => {
   res.className = "mensaje-resultado";
   res.style.display = "none";
 
+  const autor = inputAutor.value.trim();
+  if (!autor) {
+    res.className = "mensaje-resultado err";
+    res.textContent = "Por favor escribí tu nombre (Paso 1).";
+    inputAutor.focus();
+    return;
+  }
   if (!tareaSeleccionada) {
     res.className = "mensaje-resultado err";
-    res.textContent = "Por favor elegí primero qué problema ves (Paso 1).";
+    res.textContent = "Por favor elegí primero qué problema ves (Paso 2).";
     return;
   }
   if (!fotoBase64) {
     res.className = "mensaje-resultado err";
-    res.textContent = "Por favor sacá o elegí una foto del lugar (Paso 3).";
+    res.textContent = "Por favor sacá o elegí una foto del lugar (Paso 4).";
     return;
   }
 
+  try { localStorage.setItem("aceria_autor", autor); } catch (e) {}
   const obs = document.getElementById("obs").value.trim();
 
-  // Modo 1: Envío directo a Google Sheets + Drive si se configuró APPS_SCRIPT_URL
   if (APPS_SCRIPT_URL) {
     btn.disabled = true;
     btn.textContent = "Enviando...";
@@ -425,6 +477,8 @@ document.getElementById("btn-enviar").addEventListener("click", async () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fecha: new Date().toISOString(),
+          autor: autor,
+          device_id: deviceId,
           tarea: tareaSeleccionada,
           lat: lat,
           lon: lon,
@@ -445,20 +499,19 @@ document.getElementById("btn-enviar").addEventListener("click", async () => {
     return;
   }
 
-  // Modo 2 (por defecto): Abre WhatsApp con los datos armados para adjuntar la foto y enviar
   const ubicacionTxt = (lat && lon)
     ? `https://maps.google.com/?q=${lat},${lon}`
     : "No capturada";
   const texto = [
     `*Relevamiento Acería*`,
+    `• *Autor:* ${autor}`,
     `• *Tarea:* ${tareaNombre}`,
     `• *Ubicación:* ${ubicacionTxt}`,
     obs ? `• *Observación:* ${obs}` : null,
     `(Adjunto la foto a continuación)`
   ].filter(Boolean).join("\n");
 
-  const urlWa = `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texto)}`;
-  window.open(urlWa, "_blank");
+  window.open(`https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texto)}`, "_blank");
   res.className = "mensaje-resultado ok";
   res.textContent = "Se abrió WhatsApp con tus datos. Solo adjuntá la foto y tocá Enviar.";
 });
