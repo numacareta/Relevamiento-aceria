@@ -22,7 +22,7 @@
     padding: 8px 14px; border-radius: 10px;
     box-shadow: 0 2px 10px rgba(0,0,0,.22);
     border-left: 5px solid #e53935;
-    max-width: calc(100vw - 290px);
+    max-width: calc(100vw - 300px);
   }
   #logo {
     height: 40px;
@@ -41,7 +41,9 @@
     padding: 10px 12px; border-radius: 10px;
     box-shadow: 0 2px 10px rgba(0,0,0,.22);
     font-size: 12.5px;
-    min-width: 220px;
+    width: 245px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
   }
   #leyenda .panel-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -64,6 +66,63 @@
   #leyenda .count {
     margin-left: auto; color: #64748b; font-size: 11px; font-weight: 600;
   }
+
+  /* ---- FILTRO POR FECHA (MES -> DÍA) ---- */
+  .seccion-separador {
+    border: none;
+    border-top: 1px solid #e2e8f0;
+    margin: 10px 0 8px;
+  }
+  .fecha-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .mes-grupo {
+    margin: 4px 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #f8fafc;
+    overflow: hidden;
+  }
+  .mes-cabecera {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 7px;
+    font-weight: 700;
+    font-size: 12px;
+    color: #1e293b;
+  }
+  .mes-cabecera label {
+    margin: 0 !important;
+    flex: 1;
+  }
+  .btn-toggle-mes {
+    background: transparent;
+    border: none;
+    color: #475569;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 2px 5px;
+    border-radius: 4px;
+    line-height: 1;
+  }
+  .btn-toggle-mes:hover { background: #e2e8f0; }
+  .dias-lista {
+    display: none;
+    padding: 3px 8px 6px 24px;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+  }
+  .dias-lista.abierta { display: block; }
+  .dias-lista label {
+    font-size: 11.5px;
+    color: #334155;
+    margin: 3px 0 !important;
+  }
+  .btn-mini {
+    background: transparent; border: none; color: #1d4ed8;
+    font-size: 11px; font-weight: 600; cursor: pointer; padding: 1px 4px;
+  }
+  .btn-mini:hover { text-decoration: underline; }
 
   /* ---- POPUP ---- */
   .popup-foto { width: 270px; }
@@ -122,8 +181,8 @@
     #titulo p { font-size: 10px; }
     #logo { height: 30px; }
     #leyenda {
-      top: auto; bottom: 18px; right: 10px; left: 10px;
-      min-width: 0; font-size: 12px;
+      top: auto; bottom: 16px; right: 10px; left: 10px;
+      width: auto; max-height: 44vh; font-size: 12px;
     }
   }
 </style>
@@ -146,6 +205,16 @@
     <button type="button" id="btn-centrar">Centrar</button>
   </div>
   <div id="filtros"></div>
+
+  <hr class="seccion-separador" />
+  <div class="fecha-head">
+    <b>Filtrar por fecha</b>
+    <span>
+      <button type="button" class="btn-mini" id="btn-todas-fechas">Todas</button>
+      <button type="button" class="btn-mini" id="btn-ninguna-fecha">Ninguna</button>
+    </span>
+  </div>
+  <div id="filtros-fecha"></div>
 </div>
 
 <div id="lightbox" onclick="cerrarLightbox(event)">
@@ -157,7 +226,6 @@
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="data.js"></script>
 <script>
-// Pegá acá la URL /exec de tu Google Apps Script para sumar automáticamente los reportes nuevos de cargar.html
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzChVv-02VlCac_kSDuA6w3p5srEZunUyQuRwXbouCGpWg6wh1j1rGOunb1BgrKVRFaVQ/exec";
 
 const COLORES = {
@@ -172,25 +240,24 @@ const ETIQUETAS = {
   monitoreo_basurales:           "Monitoreo basurales",
   anegamiento_por_lluvia:        "Anegamiento por lluvia",
 };
+const MESES = {
+  1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril",
+  5: "Mayo", 6: "Junio", 7: "Julio", 8: "Agosto",
+  9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre"
+};
 const SIN_TAREA = "#757575";
 
 const map = L.map("map", { zoomControl: true }).setView([-31.616, -60.574], 15);
 
-// Capas base confiables (Mapa callejero + Satelital)
+// Capas base Esri (sin API key; funcionan en GitHub Pages y en archivos locales)
 const capaCalles = L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
-  {
-    maxZoom: 19,
-    attribution: "Tiles &copy; Esri"
-  }
+  { maxZoom: 19, attribution: "Tiles &copy; Esri" }
 ).addTo(map);
 
 const capaSatelite = L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-  {
-    maxZoom: 19,
-    attribution: "Tiles &copy; Esri"
-  }
+  { maxZoom: 19, attribution: "Tiles &copy; Esri" }
 );
 
 L.control.layers(
@@ -205,10 +272,12 @@ const clusterGroup = L.markerClusterGroup({
   spiderfyOnMaxZoom: true
 }).addTo(map);
 
-const marcadoresPorTarea = {};
+const registros = []; // { marker, tarea, mesNum, diaNum, fechaKey, lat, lon }
 const conteoPorTarea = {};
 const tareasActivas = new Set(Object.keys(ETIQUETAS));
-const todosLosPuntos = [];
+const fechasActivas = new Set(); // claves "MM-DD" o "0-0"
+const mesesAbiertos = new Set(); // meses desplegados en el panel
+const estructuraFechas = {}; // { mesNum: { diaNum: count } }
 
 function etiquetaDe(t) {
   return ETIQUETAS[t] || t.replace(/_/g, " ");
@@ -222,6 +291,23 @@ function escaparHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function parsearDiaMes(d) {
+  let dia = null;
+  let mes = null;
+  if (d.dia != null && d.mes != null) {
+    dia = parseInt(d.dia, 10);
+    mes = parseInt(d.mes, 10);
+  } else if (d.dia_mes && String(d.dia_mes).includes("/")) {
+    const partes = String(d.dia_mes).trim().split("/");
+    dia = parseInt(partes[0], 10);
+    mes = parseInt(partes[1], 10);
+  }
+  if (!dia || !mes || Number.isNaN(dia) || Number.isNaN(mes) || mes < 1 || mes > 12) {
+    return { mesNum: 0, diaNum: 0, fechaKey: "0-0" };
+  }
+  return { mesNum: mes, diaNum: dia, fechaKey: `${mes}-${dia}` };
+}
+
 function abrirLightbox(src) {
   document.getElementById("lightbox-img").src = src;
   document.getElementById("lightbox").classList.add("abierto");
@@ -233,6 +319,25 @@ function cerrarLightbox(e) {
   }
 }
 
+function actualizarMapa() {
+  clusterGroup.clearLayers();
+  let visibles = 0;
+  const aMostrar = [];
+
+  for (const reg of registros) {
+    const tareaOk = tareasActivas.has(reg.tarea) || !(reg.tarea in ETIQUETAS);
+    const fechaOk = fechasActivas.has(reg.fechaKey);
+    if (tareaOk && fechaOk) {
+      aMostrar.push(reg.marker);
+      visibles++;
+    }
+  }
+  if (aMostrar.length) clusterGroup.addLayers(aMostrar);
+
+  document.getElementById("actualizado").textContent =
+    `Actualizado: ${new Date().toLocaleDateString("es-AR")} · ${visibles} de ${registros.length} visibles`;
+}
+
 function agregarMarcador(d) {
   if (d.lat == null || d.lon == null) return;
   const latNum = Number(d.lat);
@@ -242,6 +347,7 @@ function agregarMarcador(d) {
   const t = d.tarea || "(sin tarea)";
   const color = COLORES[t] || SIN_TAREA;
   const nombreTarea = etiquetaDe(t);
+  const { mesNum, diaNum, fechaKey } = parsearDiaMes(d);
 
   const m = L.circleMarker([latNum, lonNum], {
     radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1
@@ -254,7 +360,9 @@ function agregarMarcador(d) {
        <div class="zoom-hint">Tocá la foto para ampliar</div>`
     : `<div style="height:60px;display:flex;align-items:center;justify-content:center;background:#eee;border-radius:6px;font-size:12px;color:#666">Sin foto</div>`;
 
-  const fechaTxt = escaparHtml(d.dia_mes || "—");
+  const fechaTxt = (mesNum && diaNum)
+    ? `${String(diaNum).padStart(2, "0")} de ${MESES[mesNum]}`
+    : escaparHtml(d.dia_mes || "—");
   const obsTxt = d.observaciones && d.observaciones.trim()
     ? escaparHtml(d.observaciones)
     : null;
@@ -273,17 +381,17 @@ function agregarMarcador(d) {
     autoPanPaddingBottomRight: L.point(20, 20)
   });
 
-  if (!marcadoresPorTarea[t]) marcadoresPorTarea[t] = [];
-  marcadoresPorTarea[t].push(m);
+  registros.push({ marker: m, tarea: t, mesNum, diaNum, fechaKey, lat: latNum, lon: lonNum });
   conteoPorTarea[t] = (conteoPorTarea[t] || 0) + 1;
-  todosLosPuntos.push([latNum, lonNum]);
+  tareasActivas.add(t);
+  fechasActivas.add(fechaKey);
 
-  if (tareasActivas.has(t) || !(t in ETIQUETAS)) {
-    clusterGroup.addLayer(m);
-  }
+  if (!estructuraFechas[mesNum]) estructuraFechas[mesNum] = {};
+  estructuraFechas[mesNum][diaNum] = (estructuraFechas[mesNum][diaNum] || 0) + 1;
 }
 
 function renderizarFiltros() {
+  // 1. Tareas
   const cont = document.getElementById("filtros");
   cont.innerHTML = "";
   const tareasOrdenadas = [
@@ -295,8 +403,7 @@ function renderizarFiltros() {
     const total = conteoPorTarea[t] || 0;
     const color = COLORES[t] || SIN_TAREA;
     const id = "f_" + t.replace(/\W/g, "_");
-    const checked = tareasActivas.has(t) || !(t in ETIQUETAS);
-    if (checked) tareasActivas.add(t);
+    const checked = tareasActivas.has(t);
 
     const lbl = document.createElement("label");
     lbl.innerHTML = `
@@ -307,36 +414,133 @@ function renderizarFiltros() {
     cont.appendChild(lbl);
 
     lbl.querySelector("input").addEventListener("change", e => {
-      const lista = marcadoresPorTarea[t] || [];
-      if (e.target.checked) {
-        tareasActivas.add(t);
-        clusterGroup.addLayers(lista);
-      } else {
-        tareasActivas.delete(t);
-        clusterGroup.removeLayers(lista);
-      }
+      if (e.target.checked) tareasActivas.add(t);
+      else tareasActivas.delete(t);
+      actualizarMapa();
     });
   });
 
-  document.getElementById("actualizado").textContent =
-    `Actualizado: ${new Date().toLocaleDateString("es-AR")} · ${todosLosPuntos.length} registros`;
+  // 2. Fechas (Mes en letras -> Días)
+  const contF = document.getElementById("filtros-fecha");
+  contF.innerHTML = "";
+  const mesesOrdenados = Object.keys(estructuraFechas)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  mesesOrdenados.forEach(mesNum => {
+    const diasObj = estructuraFechas[mesNum];
+    const diasOrdenados = Object.keys(diasObj).map(Number).sort((a, b) => a - b);
+    const totalMes = diasOrdenados.reduce((acc, d) => acc + diasObj[d], 0);
+    const nombreMes = mesNum === 0 ? "Sin fecha" : MESES[mesNum];
+    const keysDelMes = diasOrdenados.map(d => `${mesNum}-${d}`);
+    const activosEnMes = keysDelMes.filter(k => fechasActivas.has(k)).length;
+    const estaAbierto = mesesAbiertos.has(mesNum);
+
+    const grupo = document.createElement("div");
+    grupo.className = "mes-grupo";
+
+    const cab = document.createElement("div");
+    cab.className = "mes-cabecera";
+
+    const chkMes = document.createElement("input");
+    chkMes.type = "checkbox";
+    chkMes.checked = activosEnMes === keysDelMes.length && keysDelMes.length > 0;
+    chkMes.indeterminate = activosEnMes > 0 && activosEnMes < keysDelMes.length;
+
+    const lblMes = document.createElement("label");
+    lblMes.appendChild(chkMes);
+    const spanNombre = document.createElement("span");
+    spanNombre.textContent = nombreMes;
+    lblMes.appendChild(spanNombre);
+    const spanCount = document.createElement("span");
+    spanCount.className = "count";
+    spanCount.textContent = `(${totalMes})`;
+    lblMes.appendChild(spanCount);
+
+    const btnToggle = document.createElement("button");
+    btnToggle.type = "button";
+    btnToggle.className = "btn-toggle-mes";
+    btnToggle.textContent = estaAbierto ? "▾" : "▸";
+    btnToggle.title = "Mostrar u ocultar días";
+
+    const listaDias = document.createElement("div");
+    listaDias.className = "dias-lista" + (estaAbierto ? " abierta" : "");
+
+    btnToggle.addEventListener("click", () => {
+      if (mesesAbiertos.has(mesNum)) {
+        mesesAbiertos.delete(mesNum);
+        listaDias.classList.remove("abierta");
+        btnToggle.textContent = "▸";
+      } else {
+        mesesAbiertos.add(mesNum);
+        listaDias.classList.add("abierta");
+        btnToggle.textContent = "▾";
+      }
+    });
+
+    chkMes.addEventListener("change", e => {
+      keysDelMes.forEach(k => {
+        if (e.target.checked) fechasActivas.add(k);
+        else fechasActivas.delete(k);
+      });
+      renderizarFiltros();
+      actualizarMapa();
+    });
+
+    diasOrdenados.forEach(diaNum => {
+      const fKey = `${mesNum}-${diaNum}`;
+      const lblDia = document.createElement("label");
+      const textoDia = diaNum === 0 ? "Sin día" : `Día ${String(diaNum).padStart(2, "0")}`;
+      lblDia.innerHTML = `
+        <input type="checkbox" ${fechasActivas.has(fKey) ? "checked" : ""}>
+        <span>${textoDia}</span>
+        <span class="count">(${diasObj[diaNum]})</span>`;
+      lblDia.querySelector("input").addEventListener("change", e => {
+        if (e.target.checked) fechasActivas.add(fKey);
+        else fechasActivas.delete(fKey);
+        renderizarFiltros();
+        actualizarMapa();
+      });
+      listaDias.appendChild(lblDia);
+    });
+
+    cab.appendChild(lblMes);
+    if (mesNum !== 0) cab.appendChild(btnToggle);
+    grupo.appendChild(cab);
+    if (mesNum !== 0) grupo.appendChild(listaDias);
+    contF.appendChild(grupo);
+  });
 }
 
+document.getElementById("btn-todas-fechas").addEventListener("click", () => {
+  registros.forEach(r => fechasActivas.add(r.fechaKey));
+  renderizarFiltros();
+  actualizarMapa();
+});
+
+document.getElementById("btn-ninguna-fecha").addEventListener("click", () => {
+  fechasActivas.clear();
+  renderizarFiltros();
+  actualizarMapa();
+});
+
 function centrarMapa() {
-  if (todosLosPuntos.length) {
-    map.fitBounds(L.latLngBounds(todosLosPuntos).pad(0.15));
+  const pts = registros.map(r => [r.lat, r.lon]);
+  if (pts.length) {
+    map.fitBounds(L.latLngBounds(pts).pad(0.15));
   }
 }
 document.getElementById("btn-centrar").addEventListener("click", centrarMapa);
 
-// 1. Cargar puntos históricos de data.js (con sus fotos locales en fotos/...)
+// 1. Cargar puntos históricos de data.js
 if (Array.isArray(window.DATA)) {
   window.DATA.forEach(agregarMarcador);
 }
 renderizarFiltros();
+actualizarMapa();
 centrarMapa();
 
-// 2. Sumar puntos nuevos en vivo desde Google Sheets (si se configuró APPS_SCRIPT_URL)
+// 2. Sumar puntos nuevos en vivo desde Google Sheets
 if (APPS_SCRIPT_URL) {
   fetch(APPS_SCRIPT_URL)
     .then(r => r.json())
@@ -344,6 +548,7 @@ if (APPS_SCRIPT_URL) {
       if (Array.isArray(nuevos) && nuevos.length) {
         nuevos.forEach(agregarMarcador);
         renderizarFiltros();
+        actualizarMapa();
         centrarMapa();
       }
     })
